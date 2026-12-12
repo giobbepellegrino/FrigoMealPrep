@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Frigo &amp; Meal Prep</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; margin: 0; padding: 0; display: flex; flex-direction: column; min-height: 100vh; background: #fafafa; }
+        .container { flex: 1; padding: 10px; padding-bottom: 64px; overflow-y: auto; }
+        .status { min-height: 20px; font-size: 13px; margin-bottom: 8px; color: #2e7d32; }
+        .status.error { color: #c62828; }
+        .tabs { position: fixed; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-around; background: #f1f1f1; border-top: 1px solid #ddd; z-index: 10; }
+        .tab { padding: 12px; cursor: pointer; flex: 1; text-align: center; }
+        .tab.active { background: #ddd; font-weight: bold; }
+        .item { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 5px; padding: 8px; background: #fff; border: 1px solid #ddd; border-radius: 4px; }
+        .item-name { flex: 1; }
+        .item-qty { color: #666; }
+        .item-actions button { width: auto; margin-left: 3px; padding: 2px 6px; }
+        .badge { padding: 2px 6px; color: white; border-radius: 3px; font-size: 11px; white-space: nowrap; }
+        .badge.scaduto { background: red; }
+        .badge.scade { background: orange; }
+        .badge.ok { background: green; }
+        button { padding: 6px 8px; border: 1px solid #ccc; background: #fff; border-radius: 4px; cursor: pointer; }
+        input, select { padding: 6px; border: 1px solid #ccc; border-radius: 4px; margin: 4px; }
+        .add-row { display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+        .add-row input[type="text"] { flex: 1; min-width: 90px; }
+        .recipe-card { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; margin-bottom: 8px; padding: 8px; background: #fff; border: 1px solid #ddd; border-radius: 4px; }
+        .recipe-card span { flex: 1; }
+        .shopping-item { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; padding: 6px; background: #fff; border: 1px solid #ddd; border-radius: 4px; }
+        .shopping-item input[type="checkbox"] { margin: 0; }
+        .shopping-item input[type="text"] { flex: 1; margin: 0; }
+        .shopping-item.bought { opacity: 0.55; }
+        .shopping-item.bought input[type="text"] { text-decoration: line-through; }
+        .shopping-item button { width: auto; }
+        .day-row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; padding: 6px; background: #fff; border: 1px solid #ddd; border-radius: 4px; }
+        .day-name { flex: 1; }
+        .suggestion { margin: 0 0 8px 8px; padding: 6px 8px; background: #e8f5e9; border-left: 3px solid green; font-size: 13px; display: flex; gap: 8px; align-items: flex-start; }
+        .suggestion .sugg-text { flex: 1; }
+        .empty { color: #888; font-style: italic; }
+        h2 { margin-top: 0; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div id="status" class="status"></div>
+        <div id="frigo" class="tab-content">
+            <h2>🧊 Frigo</h2>
+            <div class="add-row">
+                <input type="text" id="frigo-nome" placeholder="Nome">
+                <input type="number" id="frigo-qty" placeholder="Q.tà" min="1" style="width:70px">
+                <select id="frigo-unita">
+                    <option value="pz">pz</option>
+                    <option value="g">g</option>
+                    <option value="ml">ml</option>
+                    <option value="conf">conf</option>
+                </select>
+                <input type="date" id="frigo-scadenza">
+                <button onclick="addFrigoItem()">Aggiungi</button>
+            </div>
+            <div id="frigo-list"></div>
+        </div>
+        <div id="mealprep" class="tab-content" style="display: none;">
+            <h2>📅 Meal Prep</h2>
+            <p class="empty">Scegli il pasto per ogni giorno e usa "Suggerisci": ti propone cosa usare in base a ciò che scade entro 3 giorni.</p>
+            <div id="mealprep-list"></div>
+        </div>
+        <div id="ricette" class="tab-content" style="display: none;">
+            <h2>🌐 Ricette</h2>
+            <div class="add-row">
+                <input type="text" id="ricette-url" placeholder="URL del sito" style="flex: 2;">
+                <button onclick="importFromUrl()">Importa da Sito</button>
+            </div>
+            <div class="add-row">
+                <input type="text" id="ricette-nome" placeholder="Nome">
+                <input type="text" id="ricette-ingredienti" placeholder="Ingredienti (separati da virgola)">
+                <button onclick="addRicetta()">Aggiungi</button>
+            </div>
+            <div id="ricette-list"></div>
+        </div>
+        <div id="spesa" class="tab-content" style="display: none;">
+            <h2>🛒 Spesa</h2>
+            <div id="spesa-list"></div>
+            <div class="add-row">
+                <input type="text" id="spesa-nome" placeholder="Nome">
+                <button onclick="addSpesaItem()">Aggiungi</button>
+            </div>
+            <button onclick="spostaAcquistati()">📦 Sposta acquistati in Frigo</button>
+        </div>
+    </div>
+    <div class="tabs">
+        <div class="tab active" onclick="showTab('frigo')">🧊 Frigo</div>
+        <div class="tab" onclick="showTab('mealprep')">📅 Meal Prep</div>
+        <div class="tab" onclick="showTab('ricette')">🌐 Ricette</div>
+        <div class="tab" onclick="showTab('spesa')">🛒 Spesa</div>
+    </div>
+    <script>
+        const LS_KEY = 'frigo_mealprep_v1';
+        const GIORNI = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
+        const PASTI = ['Pranzo', 'Cena'];
+
+        let data = null;
+        try { data = JSON.parse(localStorage.getItem(LS_KEY)); } catch (e) { data = null; }
+        if (!data) data = { frigo: [], ricette: [], spesa: [], mealprep: {}, seq: 1 };
+        data.frigo = data.frigo || [];
+        data.ricette = data.ricette || [];
+        data.spesa = data.spesa || [];
+        data.mealprep = data.mealprep || {};
+        data.seq = data.seq || 1;
+        // Migrazione: vecchie voci salvate senza id
+        [data.frigo, data.ricette, data.spesa].forEach(lista =>
+            lista.forEach(i => { if (i.id == null) i.id = data.seq++; }));
+
+        function saveData() {
+            localStorage.setItem(LS_KEY, JSON.stringify(data));
+        }
+
+        function newId() { return data.seq++; }
+
+        function esc(s) {
+            const d = document.createElement('div');
+            d.textContent = String(s == null ? '' : s);
+            return d.innerHTML;
+        }
+
+        let statusTimer = null;
+        function showStatus(msg, isError) {
+            const el = document.getElementById('status');
+            el.textContent = msg;
+            el.className = 'status' + (isError ? ' error' : '');
+            clearTimeout(statusTimer);
+            statusTimer = setTimeout(() => { el.textContent = ''; el.className = 'status'; }, 5000);
+        }
+
+        function parseLocalDate(s) {
+            const p = String(s).split('-');
+            if (p.length !== 3) return null;
+            const d = new Date(+p[0], +p[1] - 1, +p[2]);
+            return isNaN(d.getTime()) ? null : d;
+        }
+
+        function daysUntil(scadenza) {
+            const d = parseLocalDate(scadenza);
+            if (!d) return null;
+            const n = new Date();
+            const today = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+            return Math.round((d - today) / 86400000);
+        }
+
+        function showTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.style.display = 'none');
+            document.getElementById(tabId).style.display = 'block';
+            document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+            document.querySelector(`.tab[onclick="showTab('${tabId}')"]`).classList.add('active');
+            if (tabId === 'frigo') renderFrigo();
+            if (tabId === 'mealprep') renderMealPrep();
+            if (tabId === 'ricette') renderRicette();
+            if (tabId === 'spesa') renderSpesa();
+        }
+
+        // ---------- FRIGO ----------
+        function renderFrigo() {
+            const list = document.getElementById('frigo-list');
+            list.innerHTML = '';
+            if (!data.frigo.length) {
+                list.innerHTML = '<p class="empty">Nessun ingrediente in frigo.</p>';
+                return;
+            }
+            data.frigo
+                .slice()
+                .sort((a, b) => String(a.scadenza) === String(b.scadenza) ? 0 : (String(a.scadenza) < String(b.scadenza) ? -1 : 1))
+                .forEach(item => {
+                    const div = document.createElement('div');
+                    div.className = 'item';
+                    const d = daysUntil(item.scadenza);
+                    let badgeText, badgeClass;
+                    if (d === null) { badgeText = 'SENZA SCADENZA'; badgeClass = 'ok'; }
+                    else if (d < 0) { badgeText = 'SCADUTO'; badgeClass = 'scaduto'; }
+                    else if (d === 0) { badgeText = 'SCADE OGGI'; badgeClass = 'scade'; }
+                    else if (d <= 3) { badgeText = `SCADE TRA ${d} GG`; badgeClass = 'scade'; }
+                    else { badgeText = 'OK'; badgeClass = 'ok'; }
+                    div.innerHTML =
+                        `<span class="item-name">${esc(item.nome)} <span class="item-qty">${esc(item.qty)} ${esc(item.unita)}</span> · ${esc(item.scadenza)}</span>` +
+                        `<span class="item-actions">` +
+                        `<button onclick="changeQty(${item.id}, -1)">−1</button>` +
+                        `<button onclick="changeQty(${item.id}, 1)">+1</button>` +
+                        `<button onclick="deleteFrigoItem(${item.id})">🗑</button>` +
+                        `</span>`;
+                    const badge = document.createElement('span');
+                    badge.className = 'badge ' + badgeClass;
+                    badge.textContent = badgeText;
+                    div.appendChild(badge);
+                    list.appendChild(div);
+                });
+        }
+
+        function addFrigoItem() {
+            const nome = document.getElementById('frigo-nome').value.trim();
+            const qtyRaw = document.getElementById('frigo-qty').value;
+            const qty = qtyRaw === '' ? 1 : parseInt(qtyRaw, 10);
+            const unita = document.getElementById('frigo-unita').value;
+            const scadenza = document.getElementById('frigo-scadenza').value;
+            if (!nome) { showStatus('Inserisci il nome', true); return; }
+            if (!qty || qty < 1) { showStatus('Quantità non valida', true); return; }
+            if (!scadenza) { showStatus('Inserisci la scadenza', true); return; }
+            const existing = data.frigo.find(i => i.nome.toLowerCase() === nome.toLowerCase() && i.unita === unita);
+            if (existing) {
+                existing.qty += qty;
+                existing.scadenza = scadenza;
+                showStatus(`Aggiunto: ora ${existing.qty} ${unita} di ${nome}`);
+            } else {
+                data.frigo.push({ id: newId(), nome, qty, unita, scadenza });
+                showStatus(`${nome} aggiunto in frigo ✓`);
+            }
+            saveData();
+            renderFrigo();
+            document.getElementById('frigo-nome').value = '';
+            document.getElementById('frigo-qty').value = '';
+            document.getElementById('frigo-scadenza').value = '';
+        }
+
+        function changeQty(id, delta) {
+            data.frigo = data.frigo
+                .map(i => i.id === id ? Object.assign({}, i, { qty: i.qty + delta }) : i)
+                .filter(i => i.qty > 0);
+            saveData();
+            renderFrigo();
+        }
+
+        function deleteFrigoItem(id) {
+            const item = data.frigo.find(i => i.id === id);
+            data.frigo = data.frigo.filter(i => i.id !== id);
+            saveData();
+            renderFrigo();
+            if (item) showStatus(`Rimosso: ${item.nome}`);
+        }
+
+        // ---------- MEAL PREP ----------
+        function renderMealPrep() {
+            const list = document.getElementById('mealprep-list');
+            list.innerHTML = '';
+            GIORNI.forEach(giorno => {
+                const saved = data.mealprep[giorno] || {};
+                const row = document.createElement('div');
+                row.className = 'day-row';
+                const label = document.createElement('span');
+                label.className = 'day-name';
+                label.textContent = giorno;
+                row.appendChild(label);
+                const sel = document.createElement('select');
+                PASTI.forEach(p => {
+                    const o = document.createElement('option');
+                    o.value = p;
+                    o.textContent = p;
+                    sel.appendChild(o);
+                });
+                sel.value = saved.Pranzo ? 'Pranzo' : (saved.Cena ? 'Cena' : 'Pranzo');
+                row.appendChild(sel);
+                const btn = document.createElement('button');
+                btn.textContent = '✨ Suggerisci da Frigo';
+                btn.onclick = () => suggestFromFrigo(giorno, sel.value);
+                row.appendChild(btn);
+                list.appendChild(row);
+                if (saved.Pranzo || saved.Cena) {
+                    const s = document.createElement('div');
+                    s.className = 'suggestion';
+                    const txt = document.createElement('span');
+                    txt.className = 'sugg-text';
+                    txt.textContent = (saved.Pranzo ? `Pranzo: ${saved.Pranzo} · ` : '') + (saved.Cena ? `Cena: ${saved.Cena}` : '');
+                    s.appendChild(txt);
+                    const clear = document.createElement('button');
+                    clear.textContent = '✕';
+                    clear.title = 'Pulisci i suggerimenti del giorno';
+                    clear.onclick = () => { delete data.mealprep[giorno]; saveData(); renderMealPrep(); };
+                    s.appendChild(clear);
+                    list.appendChild(s);
+                }
+            });
+        }
+
+        function suggestFromFrigo(giorno, pasto) {
+            const candidati = data.frigo
+                .filter(i => { const d = daysUntil(i.scadenza); return d !== null && d <= 3; })
+                .sort((a, b) => daysUntil(a.scadenza) - daysUntil(b.scadenza));
+            if (!candidati.length) {
+                showStatus('Nessun ingrediente in scadenza: aggiungi ingredienti nel Frigo', true);
+                return;
+            }
+            data.mealprep[giorno] = data.mealprep[giorno] || {};
+            data.mealprep[giorno][pasto] = candidati.map(i => i.nome).join(', ');
+            saveData();
+            showStatus(`✨ Suggerimento salvato per ${giorno} · ${pasto}`);
+            renderMealPrep();
+        }
+
+        // ---------- RICETTE ----------
+        function renderRicette() {
+            const list = document.getElementById('ricette-list');
+            list.innerHTML = '';
+            if (!data.ricette.length) {
+                list.innerHTML = '<p class="empty">Nessuna ricetta salvata.</p>';
+                return;
+            }
+            data.ricette.forEach(r => {
+                const div = document.createElement('div');
+                div.className = 'recipe-card';
+                const txt = document.createElement('span');
+                txt.innerHTML = `<b>${esc(r.nome)}</b>: ${esc(r.ingredienti)}`;
+                div.appendChild(txt);
+                const del = document.createElement('button');
+                del.textContent = '🗑';
+                del.onclick = () => {
+                    data.ricette = data.ricette.filter(x => x.id !== r.id);
+                    saveData();
+                    renderRicette();
+                };
+                div.appendChild(del);
+                list.appendChild(div);
+            });
+        }
+
+        function addRicetta() {
+            const nome = document.getElementById('ricette-nome').value.trim();
+            const ingredienti = document.getElementById('ricette-ingredienti').value.trim();
+            if (!nome || !ingredienti) { showStatus('Inserisci nome e ingredienti', true); return; }
+            data.ricette.push({ id: newId(), nome, ingredienti });
+            saveData();
+            renderRicette();
+            document.getElementById('ricette-nome').value = '';
+            document.getElementById('ricette-ingredienti').value = '';
+            showStatus('Ricetta salvata ✓');
+        }
+
+        // Callback chiamato dall'app Android (MainActivity.fetchRecipeFromUrl)
+        window.onRecipeResult = function (jsonString) {
+            let r;
+            try { r = JSON.parse(jsonString); } catch (e) { showStatus('Risposta non valida durante l\'importazione', true); return; }
+            if (r.ok) {
+                data.ricette.push({ id: newId(), nome: r.title || 'Ricetta', ingredienti: (r.ingredients || []).join(', ') });
+                saveData();
+                renderRicette();
+                document.getElementById('ricette-url').value = '';
+                showStatus(`✅ Ricetta importata: ${r.title || '(senza titolo)'}`);
+            } else {
+                showStatus(`⚠️ Importazione fallita: ${r.error || 'errore sconosciuto'}`, true);
+            }
+        };
+
+        function importFromUrl() {
+            let url = document.getElementById('ricette-url').value.trim();
+            if (!url) return;
+            if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+            document.getElementById('ricette-url').value = url;
+            showStatus('⏳ Importazione in corso…');
+            if (window.AndroidBridge && typeof window.AndroidBridge.fetchRecipeFromUrl === 'function') {
+                try {
+                    window.AndroidBridge.fetchRecipeFromUrl(url);
+                } catch (e) {
+                    showStatus(`Errore durante l'importazione: ${e.message}`, true);
+                }
+            } else {
+                showStatus('⚠️ L\'importazione da URL funziona solo nell\'app Android', true);
+            }
+        }
+
+        // ---------- SPESA ----------
+        function renderSpesa() {
+            const list = document.getElementById('spesa-list');
+            list.innerHTML = '';
+            if (!data.spesa.length) {
+                list.innerHTML = '<p class="empty">Lista vuota: aggiungi gli articoli che ti servono.</p>';
+                return;
+            }
+            data.spesa.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'shopping-item' + (item.acquistato ? ' bought' : '');
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = !!item.acquistato;
+                cb.onchange = () => toggleSpesa(item.id, cb.checked);
+                div.appendChild(cb);
+                const txt = document.createElement('input');
+                txt.type = 'text';
+                txt.value = item.nome;
+                txt.readOnly = true;
+                div.appendChild(txt);
+                const del = document.createElement('button');
+                del.textContent = '🗑';
+                del.onclick = () => deleteSpesaItem(item.id);
+                div.appendChild(del);
+                list.appendChild(div);
+            });
+        }
+
+        function addSpesaItem() {
+            const nome = document.getElementById('spesa-nome').value.trim();
+            if (!nome) { showStatus('Inserisci un articolo', true); return; }
+            data.spesa.push({ id: newId(), nome, acquistato: false });
+            saveData();
+            renderSpesa();
+            document.getElementById('spesa-nome').value = '';
+        }
+
+        function toggleSpesa(id, checked) {
+            data.spesa = data.spesa.map(i => i.id === id ? Object.assign({}, i, { acquistato: checked }) : i);
+            saveData();
+            renderSpesa();
+        }
+
+        function deleteSpesaItem(id) {
+            data.spesa = data.spesa.filter(i => i.id !== id);
+            saveData();
+            renderSpesa();
+        }
+
+        function spostaAcquistati() {
+            const acquistati = data.spesa.filter(i => i.acquistato);
+            if (!acquistati.length) { showStatus('Spunta prima gli articoli acquistati', true); return; }
+            const d = new Date();
+            d.setDate(d.getDate() + 7);
+            const scadenza = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+            let moved = 0;
+            acquistati.forEach(i => {
+                const existing = data.frigo.find(f => f.nome.toLowerCase() === i.nome.toLowerCase());
+                if (existing) existing.qty += 1;
+                else data.frigo.push({ id: newId(), nome: i.nome, qty: 1, unita: 'pz', scadenza });
+                moved++;
+            });
+            data.spesa = data.spesa.filter(i => !i.acquistato);
+            saveData();
+            renderSpesa();
+            renderFrigo();
+            showStatus(`📦 ${moved} articoli spostati nel Frigo (scadenza: ${scadenza})`);
+        }
+
+        showTab('frigo');
+    </script>
+</body>
+</html>
